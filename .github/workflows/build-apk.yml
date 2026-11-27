@@ -1,0 +1,46 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - GazaNetShare-V2-source.zip
+      - .github/workflows/build-apk.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Prepare source
+        run: |
+          mkdir -p project
+          unzip -q GazaNetShare-V2-source.zip -d project
+          mkdir -p project/app/libs
+          curl --fail --location --retry 3 https://github.com/heiher/hev-socks5-tunnel/releases/download/2.19.0/hev-socks5-tunnel.aar -o project/app/libs/hev-socks5-tunnel.aar
+          echo 'fbbf014c1c4c6d1e0922db88542abd9dc726600473bdfdc8039ed157b4ba02b0  project/app/libs/hev-socks5-tunnel.aar' | sha256sum -c -
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+
+      - name: Build APK
+        working-directory: project
+        run: gradle --no-daemon :app:assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GazaNetShare-V2-APK
+          path: project/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
